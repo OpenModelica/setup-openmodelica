@@ -41,6 +41,7 @@
 
 import * as cache from '@actions/cache'
 import * as core from '@actions/core'
+import * as exec from '@actions/exec'
 import * as tc from '@actions/tool-cache'
 
 import * as crypto from 'crypto'
@@ -183,4 +184,41 @@ export async function installArchive(
   core.setOutput('cache-hit', cacheHit)
 
   return home
+}
+
+/**
+ * Python packages that OMSimulator needs. Since 2.0, bin/OMSimulator runs the
+ * OMSimulator Python package with the python3 (python on Windows) on PATH.
+ */
+const omsimulatorPythonPackages = ['lxml', 'numpy', 'scipy']
+
+/**
+ * Install the Python packages for OMSimulator into a separate directory and
+ * add it to PYTHONPATH. The Python environment of the runner stays unchanged.
+ */
+export async function installOMSimulatorDeps(): Promise<void> {
+  const python = os.platform() === 'win32' ? 'python' : 'python3'
+  const toolCache = process.env['RUNNER_TOOL_CACHE'] || os.tmpdir()
+  const target = path.join(toolCache, 'OpenModelica', 'python-packages')
+
+  core.info(
+    `Installing ${omsimulatorPythonPackages.join(', ')} for OMSimulator to ${target}`
+  )
+  await exec.exec(python, [
+    '-m',
+    'pip',
+    'install',
+    '--quiet',
+    '--disable-pip-version-check',
+    '--upgrade',
+    '--target',
+    target,
+    ...omsimulatorPythonPackages
+  ])
+
+  const pythonPath = process.env['PYTHONPATH']
+  core.exportVariable(
+    'PYTHONPATH',
+    pythonPath ? `${target}${path.delimiter}${pythonPath}` : target
+  )
 }

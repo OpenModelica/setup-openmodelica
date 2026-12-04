@@ -60,9 +60,12 @@ export async function run(): Promise<void> {
       throw new Error(`Not a valid release type ${architectureInput}`)
     }
 
-    let packagesInput: string[] = core.getMultilineInput('packages')
+    // Workflows often quote the package names, e.g. 'omc'
+    let packagesInput: string[] = core
+      .getMultilineInput('packages')
+      .map(p => p.replace(/^(['"])(.*)\1$/, '$2'))
     core.debug(`packagesInput ${packagesInput}`)
-    if (!packagesInput || packagesInput.length === 0) {
+    if (packagesInput.length === 0) {
       packagesInput = ['omc']
     }
 
@@ -90,7 +93,10 @@ export async function run(): Promise<void> {
         )
       }
       home = await archive.installArchive(versionInput, cacheInput)
-      packagesInput = archivePackages
+      if (packagesInput.includes('omsimulator')) {
+        await archive.installOMSimulatorDeps()
+      }
+      packagesInput = packagesInput.filter(p => archivePackages.includes(p))
     } else {
       const version = installer.getOMVersion(versionInput)
       core.debug(`Installing OpenModelica ${version.version}`)

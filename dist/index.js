@@ -84552,6 +84552,34 @@ async function installArchive(versionInput, useCache) {
     setOutput('cache-hit', cacheHit);
     return home;
 }
+/**
+ * Python packages that OMSimulator needs. Since 2.0, bin/OMSimulator runs the
+ * OMSimulator Python package with the python3 (python on Windows) on PATH.
+ */
+const omsimulatorPythonPackages = ['lxml', 'numpy', 'scipy'];
+/**
+ * Install the Python packages for OMSimulator into a separate directory and
+ * add it to PYTHONPATH. The Python environment of the runner stays unchanged.
+ */
+async function installOMSimulatorDeps() {
+    const python = os.platform() === 'win32' ? 'python' : 'python3';
+    const toolCache = process.env['RUNNER_TOOL_CACHE'] || os.tmpdir();
+    const target = path$1.join(toolCache, 'OpenModelica', 'python-packages');
+    info(`Installing ${omsimulatorPythonPackages.join(', ')} for OMSimulator to ${target}`);
+    await exec(python, [
+        '-m',
+        'pip',
+        'install',
+        '--quiet',
+        '--disable-pip-version-check',
+        '--upgrade',
+        '--target',
+        target,
+        ...omsimulatorPythonPackages
+    ]);
+    const pythonPath = process.env['PYTHONPATH'];
+    exportVariable('PYTHONPATH', pythonPath ? `${target}${path$1.delimiter}${pythonPath}` : target);
+}
 
 /*
  * This file is part of OpenModelica.
@@ -85681,9 +85709,11 @@ async function run() {
         if (!availableArchitectures.includes(architectureInput)) {
             throw new Error(`Not a valid release type ${architectureInput}`);
         }
-        let packagesInput = getMultilineInput('packages');
+        // Workflows often quote the package names, e.g. 'omc'
+        let packagesInput = getMultilineInput('packages')
+            .map(p => p.replace(/^(['"])(.*)\1$/, '$2'));
         debug(`packagesInput ${packagesInput}`);
-        if (!packagesInput || packagesInput.length === 0) {
+        if (packagesInput.length === 0) {
             packagesInput = ['omc'];
         }
         const librariesInput = getMultilineInput('libraries');
@@ -85703,7 +85733,10 @@ async function run() {
                 warning(`OpenModelica ${versionInput} contains only ${archivePackages.join(', ')}. Not installed: ${missing.join(', ')}`);
             }
             home = await installArchive(versionInput, cacheInput);
-            packagesInput = archivePackages;
+            if (packagesInput.includes('omsimulator')) {
+                await installOMSimulatorDeps();
+            }
+            packagesInput = packagesInput.filter(p => archivePackages.includes(p));
         }
         else {
             const version = getOMVersion(versionInput);
