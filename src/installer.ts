@@ -411,3 +411,63 @@ export async function installOmcDiff(useSudo: boolean): Promise<void> {
   // Clean up
   fs.rmSync(file)
 }
+
+/**
+ * Python packages that OMSimulator needs. Since 2.0, bin/OMSimulator runs the
+ * OMSimulator Python package with the python3 (python on Windows) on PATH.
+ */
+const omsimulatorPythonPackages = ['lxml', 'numpy', 'scipy']
+
+/**
+ * @param home  OPENMODELICAHOME of a portable archive, if any.
+ * @returns True if OMSimulator is the Python package of OpenModelica 1.28 and
+ *          newer, false for the older native OMSimulator executable.
+ */
+export function omsimulatorIsPython(home?: string): boolean {
+  const libDirs = [home ? path.join(home, 'lib') : '', '/usr/lib']
+  for (const libDir of libDirs) {
+    if (!libDir || !fs.existsSync(libDir)) continue
+    for (const triple of fs.readdirSync(libDir)) {
+      const init = path.join(
+        libDir,
+        triple,
+        'omc',
+        'OMSimulator',
+        '__init__.py'
+      )
+      if (fs.existsSync(init)) return true
+    }
+  }
+  return false
+}
+
+/**
+ * Install the Python packages for OMSimulator into a separate directory and
+ * add it to PYTHONPATH. The Python environment of the runner stays unchanged.
+ */
+export async function installOMSimulatorDeps(): Promise<void> {
+  const python = os.platform() === 'win32' ? 'python' : 'python3'
+  const toolCache = process.env['RUNNER_TOOL_CACHE'] || os.tmpdir()
+  const target = path.join(toolCache, 'OpenModelica', 'python-packages')
+
+  core.info(
+    `Installing ${omsimulatorPythonPackages.join(', ')} for OMSimulator to ${target}`
+  )
+  await exec.exec(python, [
+    '-m',
+    'pip',
+    'install',
+    '--quiet',
+    '--disable-pip-version-check',
+    '--upgrade',
+    '--target',
+    target,
+    ...omsimulatorPythonPackages
+  ])
+
+  const pythonPath = process.env['PYTHONPATH']
+  core.exportVariable(
+    'PYTHONPATH',
+    pythonPath ? `${target}${path.delimiter}${pythonPath}` : target
+  )
+}

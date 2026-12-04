@@ -27,10 +27,10 @@ Afterwards the OpenModelica Package manager installs Modelica libraries.
 - `packages`: OpenModelica APT packages to install. Only used on Linux OS.
   - For example `'omc'` for the OpenModelica Compiler or `'omsimulator'` for
     OMSimulator. Use one package per line.
-  - For `nightly` the archive always contains `omc` and OMSimulator. Since
-    OpenModelica 2.0, OMSimulator runs with the Python on `PATH`. With
-    `'omsimulator'` the action installs the Python packages `lxml`, `numpy` and
-    `scipy` into a separate directory and adds it to `PYTHONPATH`.
+  - For `nightly` the archive always contains `omc` and OMSimulator.
+  - Since OpenModelica 1.28, OMSimulator runs with the Python on `PATH`. With
+    `'omsimulator'` the action then installs the Python packages `lxml`,
+    `numpy` and `scipy` into a separate directory and adds it to `PYTHONPATH`.
 - `libraries`: Modelica libraries to install with the
   [OpenModelica package manager][om-package-manager-link].
   - One library per line with exact version number. Will install exact match

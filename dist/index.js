@@ -84552,34 +84552,6 @@ async function installArchive(versionInput, useCache) {
     setOutput('cache-hit', cacheHit);
     return home;
 }
-/**
- * Python packages that OMSimulator needs. Since 2.0, bin/OMSimulator runs the
- * OMSimulator Python package with the python3 (python on Windows) on PATH.
- */
-const omsimulatorPythonPackages = ['lxml', 'numpy', 'scipy'];
-/**
- * Install the Python packages for OMSimulator into a separate directory and
- * add it to PYTHONPATH. The Python environment of the runner stays unchanged.
- */
-async function installOMSimulatorDeps() {
-    const python = os.platform() === 'win32' ? 'python' : 'python3';
-    const toolCache = process.env['RUNNER_TOOL_CACHE'] || os.tmpdir();
-    const target = path$1.join(toolCache, 'OpenModelica', 'python-packages');
-    info(`Installing ${omsimulatorPythonPackages.join(', ')} for OMSimulator to ${target}`);
-    await exec(python, [
-        '-m',
-        'pip',
-        'install',
-        '--quiet',
-        '--disable-pip-version-check',
-        '--upgrade',
-        '--target',
-        target,
-        ...omsimulatorPythonPackages
-    ]);
-    const pythonPath = process.env['PYTHONPATH'];
-    exportVariable('PYTHONPATH', pythonPath ? `${target}${path$1.delimiter}${pythonPath}` : target);
-}
 
 /*
  * This file is part of OpenModelica.
@@ -85658,6 +85630,52 @@ async function installOmcDiff(useSudo) {
     // Clean up
     fs.rmSync(file);
 }
+/**
+ * Python packages that OMSimulator needs. Since 2.0, bin/OMSimulator runs the
+ * OMSimulator Python package with the python3 (python on Windows) on PATH.
+ */
+const omsimulatorPythonPackages = ['lxml', 'numpy', 'scipy'];
+/**
+ * @param home  OPENMODELICAHOME of a portable archive, if any.
+ * @returns True if OMSimulator is the Python package of OpenModelica 1.28 and
+ *          newer, false for the older native OMSimulator executable.
+ */
+function omsimulatorIsPython(home) {
+    const libDirs = [home ? path$1.join(home, 'lib') : '', '/usr/lib'];
+    for (const libDir of libDirs) {
+        if (!libDir || !fs.existsSync(libDir))
+            continue;
+        for (const triple of fs.readdirSync(libDir)) {
+            const init = path$1.join(libDir, triple, 'omc', 'OMSimulator', '__init__.py');
+            if (fs.existsSync(init))
+                return true;
+        }
+    }
+    return false;
+}
+/**
+ * Install the Python packages for OMSimulator into a separate directory and
+ * add it to PYTHONPATH. The Python environment of the runner stays unchanged.
+ */
+async function installOMSimulatorDeps() {
+    const python = os.platform() === 'win32' ? 'python' : 'python3';
+    const toolCache = process.env['RUNNER_TOOL_CACHE'] || os.tmpdir();
+    const target = path$1.join(toolCache, 'OpenModelica', 'python-packages');
+    info(`Installing ${omsimulatorPythonPackages.join(', ')} for OMSimulator to ${target}`);
+    await exec(python, [
+        '-m',
+        'pip',
+        'install',
+        '--quiet',
+        '--disable-pip-version-check',
+        '--upgrade',
+        '--target',
+        target,
+        ...omsimulatorPythonPackages
+    ]);
+    const pythonPath = process.env['PYTHONPATH'];
+    exportVariable('PYTHONPATH', pythonPath ? `${target}${path$1.delimiter}${pythonPath}` : target);
+}
 
 /*
  * This file is part of OpenModelica.
@@ -85733,15 +85751,17 @@ async function run() {
                 warning(`OpenModelica ${versionInput} contains only ${archivePackages.join(', ')}. Not installed: ${missing.join(', ')}`);
             }
             home = await installArchive(versionInput, cacheInput);
-            if (packagesInput.includes('omsimulator')) {
-                await installOMSimulatorDeps();
-            }
             packagesInput = packagesInput.filter(p => archivePackages.includes(p));
         }
         else {
             const version = getOMVersion(versionInput);
             debug(`Installing OpenModelica ${version.version}`);
             await installOM(packagesInput, version, architectureInput);
+        }
+        // OMSimulator 3 is a Python package that needs lxml, numpy and scipy
+        if (packagesInput.includes('omsimulator') &&
+            omsimulatorIsPython(home)) {
+            await installOMSimulatorDeps();
         }
         // Test if OpenModelica programs are installed
         for (const pkg of packagesInput) {

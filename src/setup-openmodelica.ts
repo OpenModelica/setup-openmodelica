@@ -93,14 +93,19 @@ export async function run(): Promise<void> {
         )
       }
       home = await archive.installArchive(versionInput, cacheInput)
-      if (packagesInput.includes('omsimulator')) {
-        await archive.installOMSimulatorDeps()
-      }
       packagesInput = packagesInput.filter(p => archivePackages.includes(p))
     } else {
       const version = installer.getOMVersion(versionInput)
       core.debug(`Installing OpenModelica ${version.version}`)
       await installer.installOM(packagesInput, version, architectureInput)
+    }
+
+    // OMSimulator 3 is a Python package that needs lxml, numpy and scipy
+    if (
+      packagesInput.includes('omsimulator') &&
+      installer.omsimulatorIsPython(home)
+    ) {
+      await installer.installOMSimulatorDeps()
     }
 
     // Test if OpenModelica programs are installed
