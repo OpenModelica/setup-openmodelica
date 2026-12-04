@@ -5,8 +5,15 @@
 [![CodeQL][codeql-badge]][codeql-link]
 
 This action sets up the [OpenModelica Compiler](https://openmodelica.org/) `omc`
-for use in actions on Linux and Windows runners. On Linux apt is used to install
-OpenModelica, on Windows the installer executable is used.
+for use in actions on Linux, Windows and macOS runners.
+
+- `nightly` is installed from the portable CLI archives of OpenModelica on
+  Linux (x86_64, aarch64), Windows (x86_64) and macOS (universal). They contain
+  `omc` and OMSimulator, need no administrator rights and are cached with the
+  GitHub Actions cache.
+- Other versions are installed with apt on Linux and with the installer
+  executable on Windows.
+
 Afterwards the OpenModelica Package manager installs Modelica libraries.
 
 ## Usage
@@ -20,6 +27,7 @@ Afterwards the OpenModelica Package manager installs Modelica libraries.
 - `packages`: OpenModelica APT packages to install. Only used on Linux OS.
   - For example `'omc'` for the OpenModelica Compiler or `'omsimulator'` for
     OMSimulator. Use one package per line.
+  - Ignored for `nightly`: the archive always contains `omc` and OMSimulator.
 - `libraries`: Modelica libraries to install with the
   [OpenModelica package manager][om-package-manager-link].
   - One library per line with exact version number. Will install exact match
@@ -30,6 +38,14 @@ Afterwards the OpenModelica Package manager installs Modelica libraries.
       'Modelica 4.0.0'
       'Modelica 3.2.3+maint.om'
     ```
+
+- `omc-diff`: Install the omc-diff tool. `nightly` contains it only on Linux.
+- `cache`: Cache the portable archive with the GitHub Actions cache. Default
+  `true`. Only used for `nightly`.
+
+### Outputs
+
+- `cache-hit`: `true` if the portable archive was restored from the cache.
 
 ## Available OpenModelica versions
 
@@ -127,7 +143,9 @@ Afterwards the OpenModelica Package manager installs Modelica libraries.
 
 ## Mac
 
-Not available.
+| Version | OS    | Arch                      | Available |
+| ------- | ----- | ------------------------- | --------- |
+| nightly | macOS | universal (arm64, x86_64) | ✔️        |
 
 ## Examples
 
@@ -160,11 +178,9 @@ Not available.
 
 This action can be slow, especially on Windows, see issue [#36][issue-36-link].
 
-- Macos runners are not supported, because OpenModelica discontinued the Mac
-  builds after version 1.16. It should be possible to build/install latest
-  OpenModelica nightly for macOS, see [this README][macos-readme]:.
-- OPENMODELICA home environment variable is only set on Windows. If you need it
-  on Linux as well open an issue.
+- On macOS only `nightly` is available.
+- The `OPENMODELICAHOME` environment variable is set on Windows and for
+  `nightly`. If you need it for Linux releases as well open an issue.
 
 ## Developing this action
 
@@ -207,5 +223,4 @@ with project number `19|200022G`.
 [codeql-link]: https://github.com/OpenModelica/setup-openmodelica/actions/workflows/codeql-analysis.yml
 [om-package-manager-link]: https://openmodelica.org/doc/OpenModelicaUsersGuide/latest/packagemanager.html
 [issue-36-link]: https://github.com/AnHeuermann/setup-openmodelica/issues/36
-[macos-readme]: https://github.com/OpenModelica/OpenModelica/blob/master/README.cmake.md#33-macos
 [bmwk]: https://www.bmwk.de/Navigation/EN/Home/home.html

@@ -1,3 +1,4 @@
+import * as archive from '../src/archive.js'
 import * as installer from '../src/installer.js'
 import * as exec from '@actions/exec'
 
@@ -33,6 +34,28 @@ async function purgeOMC(): Promise<void> {
     await exec.exec(
       `/bin/bash -c "sudo apt-get purge ${toRemove} -qy ${'||'} sudo apt-get autoremove -qy"`
     )
+  }
+}
+
+/**
+ * Install the nightly portable archive without the GitHub Actions cache and
+ * return the version of its omc. Restores PATH and OPENMODELICAHOME, so that
+ * the following tests do not use the archive.
+ */
+async function installNightlyArchive(): Promise<string> {
+  const oldPath = process.env['PATH']
+  const oldHome = process.env['OPENMODELICAHOME']
+  try {
+    const home = await archive.installArchive('nightly', false)
+    expect(process.env['OPENMODELICAHOME']).toEqual(home)
+    return await installer.showVersion('omc')
+  } finally {
+    process.env['PATH'] = oldPath
+    if (oldHome === undefined) {
+      delete process.env['OPENMODELICAHOME']
+    } else {
+      process.env['OPENMODELICAHOME'] = oldHome
+    }
   }
 }
 
@@ -95,12 +118,9 @@ function linuxTests(): void {
   )
 
   test(
-    'Install 64 bit OpenModelica nightly',
+    'Install 64 bit OpenModelica nightly from the portable archive',
     async () => {
-      await purgeOMC()
-      const version = installer.getOMVersion('nightly')
-      await installer.installOM(['omc'], version, '64')
-      const resVer = await installer.showVersion('omc')
+      const resVer = await installNightlyArchive()
       expect(resVer).toMatch(/^2\.0\.0[~-]dev/)
     },
     10 * 60000
@@ -172,6 +192,15 @@ function linuxTests(): void {
  */
 function windowsTests(): void {
   test(
+    'Install 64 bit OpenModelica nightly from the portable archive',
+    async () => {
+      const resVer = await installNightlyArchive()
+      expect(resVer).toMatch(/^2\.0\.0[~-]dev/)
+    },
+    10 * 60000
+  )
+
+  test(
     'Install 64 bit OpenModelica release 1.26.3',
     async () => {
       const version = installer.getOMVersion('1.26.3')
@@ -188,6 +217,31 @@ function windowsTests(): void {
  * Test for Windows and Linux.
  */
 function commonTests(): void {
+  test('Portable archive URLs', () => {
+    expect(archive.hasArchive('nightly')).toBe(true)
+    expect(archive.hasArchive('release')).toBe(false)
+    expect(archive.hasArchive('1.27.1')).toBe(false)
+
+    expect(archive.archiveUrl('nightly', 'linux', 'x64')).toEqual(
+      'https://build.openmodelica.org/omc/builds/linux/latest/OpenModelica-CLI-latest-x86_64-linux.tar.gz'
+    )
+    expect(archive.archiveUrl('nightly', 'linux', 'arm64')).toEqual(
+      'https://build.openmodelica.org/omc/builds/linux/latest/OpenModelica-CLI-latest-aarch64-linux.tar.gz'
+    )
+    expect(archive.archiveUrl('nightly', 'win32', 'x64')).toEqual(
+      'https://build.openmodelica.org/omc/builds/windows/latest/OpenModelica-CLI-latest-x86_64-windows.zip'
+    )
+    expect(archive.archiveUrl('nightly', 'darwin', 'arm64')).toEqual(
+      'https://build.openmodelica.org/mac/binaries/latest/OpenModelica-CLI-latest-macos-universal.tar.gz'
+    )
+    expect(() => archive.archiveUrl('nightly', 'win32', 'ia32')).toThrow(
+      'No portable archive of OpenModelica nightly for win32 ia32.'
+    )
+    expect(() => archive.archiveUrl('1.27.1', 'linux', 'x64')).toThrow(
+      'No portable archive for OpenModelica 1.27.1.'
+    )
+  })
+
   test(
     'Install Modelica libraries',
     async () => {

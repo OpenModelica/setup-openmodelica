@@ -58,3 +58,46 @@ jobs:
             'Modelica 3.2.3+maint.om'
           omc-diff: true
       - run: echo $OPENMODELICAHOME
+
+  test-archive: # portable archives, including macOS and the Windows MSVC build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./
+        id: setup
+        with:
+          version: 'nightly'
+          packages: |
+            'omc'
+            'omsimulator'
+          libraries: |
+            'Modelica 4.1.0'
+          omc-diff: true
+
+      - name: Show installation
+        shell: bash
+        run: |
+          echo "cache-hit: ${{ steps.setup.outputs.cache-hit }}"
+          echo "OPENMODELICAHOME: $OPENMODELICAHOME"
+          which omc
+          omc --version
+
+      - name: Simulate a model
+        shell: bash
+        run: |
+          cat > simulate.mos <<'EOF'
+          loadModel(Modelica, {"4.1.0"}); getErrorString();
+          res := simulate(Modelica.Blocks.Examples.PID_Controller, stopTime=4); getErrorString();
+          if res.resultFile == "" then
+            print(res.messages);
+            exit(1);
+          end if;
+          print("Result file: " + res.resultFile + "\n");
+          EOF
+          omc simulate.mos
