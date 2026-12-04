@@ -35,7 +35,15 @@
 
 import * as core from '@actions/core'
 
+import * as fs from 'fs'
+import * as path from 'path'
+
+import * as archive from './archive.js'
 import * as installer from './installer.js'
+
+// Programs in the portable CLI archives. Other packages, e.g. omedit, are
+// not available.
+const archivePackages = ['omc', 'omsimulator']
 
 export async function run(): Promise<void> {
   try {
@@ -52,9 +60,12 @@ export async function run(): Promise<void> {
       throw new Error(`Not a valid release type ${architectureInput}`)
     }
 
-    let packagesInput: string[] = core.getMultilineInput('packages')
+    // Workflows often quote the package names, e.g. 'omc'
+    let packagesInput: string[] = core
+      .getMultilineInput('packages')
+      .map(p => p.replace(/^(['"])(.*)\1$/, '$2'))
     core.debug(`packagesInput ${packagesInput}`)
-    if (!packagesInput) {
+    if (packagesInput.length === 0) {
       packagesInput = ['omc']
     }
 
@@ -64,14 +75,38 @@ export async function run(): Promise<void> {
     const omcDiffInput: boolean = core.getBooleanInput('omc-diff')
     core.debug(`omcDiffInput ${omcDiffInput}`)
 
-    // Get available OpenModelica versions
-    const version = installer.getOMVersion(versionInput)
-    core.debug(`Installing OpenModelica ${version.version}`)
+    const cacheInput: boolean = core.getBooleanInput('cache')
+    core.debug(`cacheInput ${cacheInput}`)
 
     // Install OpenModelica
-    await installer.installOM(packagesInput, version, architectureInput)
+    let home: string | undefined
+    if (archive.hasArchive(versionInput)) {
+      if (architectureInput !== '64') {
+        throw new Error(
+          `OpenModelica ${versionInput} is only available for 64 bit.`
+        )
+      }
+      const missing = packagesInput.filter(p => !archivePackages.includes(p))
+      if (missing.length > 0) {
+        core.warning(
+          `OpenModelica ${versionInput} contains only ${archivePackages.join(', ')}. Not installed: ${missing.join(', ')}`
+        )
+      }
+      home = await archive.installArchive(versionInput, cacheInput)
+      packagesInput = packagesInput.filter(p => archivePackages.includes(p))
+    } else {
+      const version = installer.getOMVersion(versionInput)
+      core.debug(`Installing OpenModelica ${version.version}`)
+      await installer.installOM(packagesInput, version, architectureInput)
+    }
 
-    // TODO: Cache OpenModelica
+    // OMSimulator 3 is a Python package that needs lxml, numpy and scipy
+    if (
+      packagesInput.includes('omsimulator') &&
+      installer.omsimulatorIsPython(home)
+    ) {
+      await installer.installOMSimulatorDeps()
+    }
 
     // Test if OpenModelica programs are installed
     for (const pkg of packagesInput) {
@@ -94,7 +129,16 @@ export async function run(): Promise<void> {
 
     // Install omc-diff
     if (omcDiffInput) {
-      await installer.installOmcDiff(true)
+      if (home === undefined) {
+        await installer.installOmcDiff(true)
+      } else if (
+        fs.existsSync(path.join(home, 'bin', 'omc-diff')) ||
+        fs.existsSync(path.join(home, 'bin', 'omc-diff.exe'))
+      ) {
+        core.info('omc-diff is part of OpenModelica.')
+      } else {
+        core.warning(`OpenModelica ${versionInput} does not contain omc-diff.`)
+      }
     }
   } catch (error) {
     core.debug('Caught error')
