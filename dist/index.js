@@ -83450,7 +83450,7 @@ function listTar(archivePath, compressionMethod) {
     });
 }
 // Extract a tar
-function extractTar$1(archivePath, compressionMethod) {
+function extractTar(archivePath, compressionMethod) {
     return __awaiter$3(this, void 0, void 0, function* () {
         // Create directory to extract tar into
         const workingDirectory = getWorkingDirectory();
@@ -83667,7 +83667,7 @@ function restoreCacheV1(paths_1, primaryKey_1, restoreKeys_1, options_1) {
             }
             const archiveFileSize = getArchiveFileSizeInBytes(archivePath);
             info(`Cache Size: ~${Math.round(archiveFileSize / (1024 * 1024))} MB (${archiveFileSize} B)`);
-            yield extractTar$1(archivePath, compressionMethod);
+            yield extractTar(archivePath, compressionMethod);
             info('Cache restored successfully');
             return cacheEntry.cacheKey;
         }
@@ -83775,7 +83775,7 @@ function restoreCacheV2(paths_1, primaryKey_1, restoreKeys_1, options_1) {
             if (isDebug()) {
                 yield listTar(archivePath, compressionMethod);
             }
-            yield extractTar$1(archivePath, compressionMethod);
+            yield extractTar(archivePath, compressionMethod);
             info('Cache restored successfully');
             return response.matchedKey;
         }
@@ -84226,64 +84226,6 @@ function downloadToolAttempt(url, dest, auth, headers) {
     });
 }
 /**
- * Extract a compressed tar archive
- *
- * @param file     path to the tar
- * @param dest     destination directory. Optional.
- * @param flags    flags for the tar command to use for extraction. Defaults to 'xz' (extracting gzipped tars). Optional.
- * @returns        path to the destination directory
- */
-function extractTar(file_1, dest_1) {
-    return __awaiter(this, arguments, void 0, function* (file, dest, flags = 'xz') {
-        if (!file) {
-            throw new Error("parameter 'file' is required");
-        }
-        // Create dest
-        dest = yield _createExtractFolder(dest);
-        // Determine whether GNU tar
-        debug('Checking tar --version');
-        let versionOutput = '';
-        yield exec('tar --version', [], {
-            ignoreReturnCode: true,
-            silent: true,
-            listeners: {
-                stdout: (data) => (versionOutput += data.toString()),
-                stderr: (data) => (versionOutput += data.toString())
-            }
-        });
-        debug(versionOutput.trim());
-        const isGnuTar = versionOutput.toUpperCase().includes('GNU TAR');
-        // Initialize args
-        let args;
-        if (flags instanceof Array) {
-            args = flags;
-        }
-        else {
-            args = [flags];
-        }
-        if (isDebug() && !flags.includes('v')) {
-            args.push('-v');
-        }
-        let destArg = dest;
-        let fileArg = file;
-        if (IS_WINDOWS && isGnuTar) {
-            args.push('--force-local');
-            destArg = dest.replace(/\\/g, '/');
-            // Technically only the dest needs to have `/` but for aesthetic consistency
-            // convert slashes in the file arg too.
-            fileArg = file.replace(/\\/g, '/');
-        }
-        if (isGnuTar) {
-            // Suppress warnings when using GNU tar to extract archives created by BSD tar
-            args.push('--warning=no-unknown-keyword');
-            args.push('--overwrite');
-        }
-        args.push('-C', destArg, '-f', fileArg);
-        yield exec(`tar`, args);
-        return dest;
-    });
-}
-/**
  * Extract a zip
  *
  * @param file     path to the zip
@@ -84430,14 +84372,20 @@ function _getGlobal(key, defaultValue) {
  *
  */
 /*
- * Install OpenModelica from the portable CLI archives on
- * build.openmodelica.org. They contain omc, the simulation runtimes and
- * OMSimulator, and need no package manager and no administrator rights.
+ * Install OpenModelica from the portable CLI archives that openmodelicaup
+ * installs (https://github.com/OpenModelica/openmodelicaup). The channel
+ * index on build.openmodelica.org lists, for each channel and platform, the
+ * manifest of the newest build. The manifest names the zip and lists its
+ * files and symbolic links. The archives contain omc, the simulation
+ * runtimes and OMSimulator, and need no package manager and no
+ * administrator rights.
  */
-const buildServer = 'https://build.openmodelica.org';
+const indexUrl = 'https://build.openmodelica.org/omc/builds/channels.json';
+/** Channel index formats this action can read. */
+const indexFormat = 2;
 /**
- * Versions with a portable archive, mapped to their directory on the build
- * server. `latest` is built from the master branch every night.
+ * Versions with a portable archive, mapped to their openmodelicaup channel.
+ * `latest` is built from the master branch every night.
  */
 const archiveChannels = {
     nightly: 'latest'
@@ -84450,36 +84398,99 @@ function hasArchive(versionInput) {
     return Object.hasOwn(archiveChannels, versionInput);
 }
 /**
- * @param versionInput  Version with a portable archive, e.g. "nightly".
- * @param platform      Node.js platform, e.g. "linux".
- * @param arch          Node.js CPU architecture, e.g. "x64".
- * @returns URL of the CLI archive for the platform and architecture.
+ * @param platform  Node.js platform, e.g. "linux".
+ * @param arch      Node.js CPU architecture, e.g. "x64".
+ * @returns The platforms of the channel index for this computer, preferred
+ *          first: the build without the GUI clients (-cli), then the full
+ *          build.
  */
-function archiveUrl(versionInput, platform = os.platform(), arch = os.arch()) {
-    if (!hasArchive(versionInput)) {
-        throw new Error(`No portable archive for OpenModelica ${versionInput}.`);
-    }
-    const channel = archiveChannels[versionInput];
+function platformKeys(platform = os.platform(), arch = os.arch()) {
+    let key;
     switch (platform) {
         case 'linux': {
             const cpu = { x64: 'x86_64', arm64: 'aarch64' }[arch];
-            if (cpu) {
-                return `${buildServer}/omc/builds/linux/${channel}/OpenModelica-CLI-${channel}-${cpu}-linux.tar.gz`;
-            }
+            if (cpu)
+                key = `${cpu}-linux`;
             break;
         }
         case 'win32':
-            if (arch === 'x64') {
-                return `${buildServer}/omc/builds/windows/${channel}/OpenModelica-CLI-${channel}-x86_64-windows.zip`;
-            }
+            if (arch === 'x64')
+                key = 'x86_64-windows';
             break;
         case 'darwin':
-            if (arch === 'x64' || arch === 'arm64') {
-                return `${buildServer}/mac/binaries/${channel}/OpenModelica-CLI-${channel}-macos-universal.tar.gz`;
-            }
+            if (arch === 'x64' || arch === 'arm64')
+                key = 'macos-universal';
             break;
     }
+    return key ? [`${key}-cli`, key] : [];
+}
+/**
+ * Resolve a URL relative to the URL of the document that names it.
+ */
+function joinUrl(base, url) {
+    return new URL(url, base).toString();
+}
+/**
+ * @param index         The channel index.
+ * @param versionInput  Version with a portable archive, e.g. "nightly".
+ * @param platform      Node.js platform, e.g. "linux".
+ * @param arch          Node.js CPU architecture, e.g. "x64".
+ * @returns The build of the channel for the platform and architecture.
+ */
+function findBuild(index, versionInput, platform = os.platform(), arch = os.arch()) {
+    if (!hasArchive(versionInput)) {
+        throw new Error(`No portable archive for OpenModelica ${versionInput}.`);
+    }
+    if (index.format !== indexFormat) {
+        throw new Error(`The OpenModelica channel index has format ${index.format}, expected ${indexFormat}.`);
+    }
+    const channel = archiveChannels[versionInput];
+    const builds = index.channels?.[channel] ?? {};
+    for (const key of platformKeys(platform, arch)) {
+        if (builds[key])
+            return builds[key];
+    }
     throw new Error(`No portable archive of OpenModelica ${versionInput} for ${platform} ${arch}.`);
+}
+async function fetchOk(url) {
+    const response = await fetch(url);
+    if (!response.ok) {
+        throw new Error(`Could not download ${url}: HTTP ${response.status}`);
+    }
+    return response;
+}
+function sha256(data) {
+    return crypto.createHash('sha256').update(data).digest('hex');
+}
+/**
+ * Check that a path from the manifest stays below the installation
+ * directory.
+ */
+function safePath(home, p) {
+    const full = path$1.resolve(home, p);
+    if (!full.startsWith(path$1.resolve(home) + path$1.sep)) {
+        throw new Error(`Unsafe path ${p} in the OpenModelica manifest.`);
+    }
+    return full;
+}
+/**
+ * Give the files their executable bits and create the symbolic links of
+ * the manifest, which the zip does not contain.
+ */
+function applyManifest(home, manifest) {
+    if (os.platform() === 'win32')
+        return;
+    for (const f of manifest.files) {
+        if (f.exec)
+            fs.chmodSync(safePath(home, f.path), 0o755);
+    }
+    for (const l of manifest.links ?? []) {
+        const link = safePath(home, l.path);
+        safePath(home, path$1.join(path$1.dirname(l.path), l.target));
+        fs.rmSync(link, { force: true });
+        fs.mkdirSync(path$1.dirname(link), { recursive: true });
+        fs.symlinkSync(l.target, link);
+    }
 }
 /**
  * Download the archive, or restore it from the GitHub Actions cache, extract
@@ -84490,21 +84501,13 @@ function archiveUrl(versionInput, platform = os.platform(), arch = os.arch()) {
  * @returns The installation directory (OPENMODELICAHOME).
  */
 async function installArchive(versionInput, useCache) {
-    const url = archiveUrl(versionInput);
+    const index = (await (await fetchOk(indexUrl)).json());
+    const build = findBuild(index, versionInput);
     const channel = archiveChannels[versionInput];
-    // Nightly archives keep their file name, so the cache key comes from the
-    // ETag, which changes with every new build.
-    const head = await fetch(url, { method: 'HEAD' });
-    if (!head.ok) {
-        throw new Error(`Could not find ${url}: HTTP ${head.status}`);
-    }
-    const stamp = head.headers.get('etag') ?? head.headers.get('last-modified') ?? '';
-    const buildId = crypto
-        .createHash('sha256')
-        .update(`${url}\n${stamp}`)
-        .digest('hex')
-        .slice(0, 16);
-    const key = `setup-openmodelica-${os.platform()}-${os.arch()}-${channel}-${buildId}`;
+    info(`OpenModelica ${versionInput} is ${build.version}`);
+    // The index has the SHA-256 of the manifest, which has the size of the zip
+    // and the SHA-256 of every file in it, so it identifies the build.
+    const key = `setup-openmodelica-${os.platform()}-${os.arch()}-${channel}-${build.sha256.slice(0, 16)}`;
     const toolCache = process.env['RUNNER_TOOL_CACHE'] || os.tmpdir();
     const home = path$1.join(toolCache, 'OpenModelica', channel, os.arch());
     const cacheAvailable = useCache && isFeatureAvailable();
@@ -84521,17 +84524,25 @@ async function installArchive(versionInput, useCache) {
         info(`Restored OpenModelica from the cache (key ${key})`);
     }
     else {
+        const manifestUrl = joinUrl(indexUrl, build.manifest);
+        const manifestBytes = Buffer.from(await (await fetchOk(manifestUrl)).arrayBuffer());
+        if (sha256(manifestBytes) !== build.sha256) {
+            throw new Error(`${manifestUrl} does not have the SHA-256 the channel index gives.`);
+        }
+        const manifest = JSON.parse(manifestBytes.toString('utf8'));
+        // The versioned zip, not the -latest- one, which a new build replaces.
+        const url = joinUrl(manifestUrl, manifest.zip);
         fs.rmSync(home, { recursive: true, force: true });
         info(`Downloading ${url}`);
         const file = await downloadTool(url);
+        const size = fs.statSync(file).size;
+        if (size !== manifest.zip_size) {
+            throw new Error(`${url} has ${size} bytes, the manifest says ${manifest.zip_size}.`);
+        }
         info(`Extracting to ${home}`);
-        if (url.endsWith('.zip')) {
-            await extractZip(file, home);
-        }
-        else {
-            await extractTar(file, home);
-        }
+        await extractZip(file, home);
         fs.rmSync(file, { force: true });
+        applyManifest(home, manifest);
         if (cacheAvailable) {
             try {
                 await saveCache([home], key);
@@ -84544,7 +84555,7 @@ async function installArchive(versionInput, useCache) {
     }
     const bin = path$1.join(home, 'bin');
     if (!fs.existsSync(bin)) {
-        throw new Error(`The archive ${url} has no bin directory.`);
+        throw new Error(`The OpenModelica archive has no bin directory.`);
     }
     info(`Adding ${bin} to PATH`);
     addPath(bin);
@@ -85603,34 +85614,6 @@ ${installPackages.join('\n')}`;
     return filename;
 }
 /**
- * Install OpenModelica omc-diff program.
- *
- * @param useSudo       true if root rights are required.
- */
-async function installOmcDiff(useSudo) {
-    switch (osPlat) {
-        case 'linux':
-            break;
-        case 'win32':
-            info(`Windows version of OpenModelica already installs omc-diff.`);
-            return;
-        default:
-            throw new Error(`omc-diff not available for platform ${osPlat}. Open a feature request on https://github.com/OpenModelica/omc-diff.`);
-    }
-    const sudo = 'sudo' ;
-    // Download executable from https://github.com/AnHeuermann/omc-diff/
-    const url = 'https://github.com/AnHeuermann/omc-diff/releases/download/v0.1/linux-64.tar.gz';
-    const file = url.split('/').pop();
-    if (file === undefined) {
-        throw new Error(`Something wrong with the url`);
-    }
-    await exec(`wget ${url}`);
-    // Extract .tar.gz
-    await exec(`${sudo} tar -xvf ${file} -C /usr/bin/`);
-    // Clean up
-    fs.rmSync(file);
-}
-/**
  * Python packages that OMSimulator needs. Since 2.0, bin/OMSimulator runs the
  * OMSimulator Python package with the python3 (python on Windows) on PATH.
  */
@@ -85736,8 +85719,6 @@ async function run() {
         }
         const librariesInput = getMultilineInput('libraries');
         debug(`librariesInput ${librariesInput}`);
-        const omcDiffInput = getBooleanInput('omc-diff');
-        debug(`omcDiffInput ${omcDiffInput}`);
         const cacheInput = getBooleanInput('cache');
         debug(`cacheInput ${cacheInput}`);
         // Install OpenModelica
@@ -85779,19 +85760,6 @@ async function run() {
         // Install Modelica libraries
         if (librariesInput && librariesInput.length > 0) {
             await installLibs(librariesInput);
-        }
-        // Install omc-diff
-        if (omcDiffInput) {
-            if (home === undefined) {
-                await installOmcDiff(true);
-            }
-            else if (fs.existsSync(path$1.join(home, 'bin', 'omc-diff')) ||
-                fs.existsSync(path$1.join(home, 'bin', 'omc-diff.exe'))) {
-                info('omc-diff is part of OpenModelica.');
-            }
-            else {
-                warning(`OpenModelica ${versionInput} does not contain omc-diff.`);
-            }
         }
     }
     catch (error) {

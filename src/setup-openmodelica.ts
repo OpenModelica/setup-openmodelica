@@ -35,9 +35,6 @@
 
 import * as core from '@actions/core'
 
-import * as fs from 'fs'
-import * as path from 'path'
-
 import * as archive from './archive.js'
 import * as installer from './installer.js'
 
@@ -71,9 +68,6 @@ export async function run(): Promise<void> {
 
     const librariesInput: string[] = core.getMultilineInput('libraries')
     core.debug(`librariesInput ${librariesInput}`)
-
-    const omcDiffInput: boolean = core.getBooleanInput('omc-diff')
-    core.debug(`omcDiffInput ${omcDiffInput}`)
 
     const cacheInput: boolean = core.getBooleanInput('cache')
     core.debug(`cacheInput ${cacheInput}`)
@@ -125,20 +119,6 @@ export async function run(): Promise<void> {
     // Install Modelica libraries
     if (librariesInput && librariesInput.length > 0) {
       await installer.installLibs(librariesInput)
-    }
-
-    // Install omc-diff
-    if (omcDiffInput) {
-      if (home === undefined) {
-        await installer.installOmcDiff(true)
-      } else if (
-        fs.existsSync(path.join(home, 'bin', 'omc-diff')) ||
-        fs.existsSync(path.join(home, 'bin', 'omc-diff.exe'))
-      ) {
-        core.info('omc-diff is part of OpenModelica.')
-      } else {
-        core.warning(`OpenModelica ${versionInput} does not contain omc-diff.`)
-      }
     }
   } catch (error) {
     core.debug('Caught error')

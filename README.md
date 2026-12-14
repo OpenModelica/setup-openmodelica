@@ -8,9 +8,10 @@ This action sets up the [OpenModelica Compiler](https://openmodelica.org/) `omc`
 for use in actions on Linux, Windows and macOS runners.
 
 - `nightly` is installed from the portable CLI archives of OpenModelica on
-  Linux (x86_64, aarch64), Windows (x86_64) and macOS (universal). They contain
-  `omc` and OMSimulator, need no administrator rights and are cached with the
-  GitHub Actions cache.
+  Linux (x86_64, aarch64), Windows (x86_64) and macOS (universal), the builds
+  that [openmodelicaup][openmodelicaup-link] installs from channel `latest`.
+  They contain `omc` and OMSimulator, need no administrator rights and are
+  cached with the GitHub Actions cache. On Windows they are built with MSVC.
 - Other versions are installed with apt on Linux and with the installer
   executable on Windows.
 
@@ -42,7 +43,6 @@ Afterwards the OpenModelica Package manager installs Modelica libraries.
       'Modelica 3.2.3+maint.om'
     ```
 
-- `omc-diff`: Install the omc-diff tool. `nightly` contains it only on Linux.
 - `cache`: Cache the portable archive with the GitHub Actions cache. Default
   `true`. Only used for `nightly`.
 
@@ -162,7 +162,6 @@ Afterwards the OpenModelica Package manager installs Modelica libraries.
     libraries: |
       'Modelica 4.0.0'
       'Modelica 3.2.3+maint.om'
-    omc-diff: true
 ```
 
 ```yaml
@@ -225,5 +224,6 @@ with project number `19|200022G`.
 [codeql-badge]: https://github.com/OpenModelica/setup-openmodelica/actions/workflows/codeql-analysis.yml/badge.svg 'CodeQL Badge'
 [codeql-link]: https://github.com/OpenModelica/setup-openmodelica/actions/workflows/codeql-analysis.yml
 [om-package-manager-link]: https://openmodelica.org/doc/OpenModelicaUsersGuide/latest/packagemanager.html
+[openmodelicaup-link]: https://github.com/OpenModelica/openmodelicaup
 [issue-36-link]: https://github.com/AnHeuermann/setup-openmodelica/issues/36
 [bmwk]: https://www.bmwk.de/Navigation/EN/Home/home.html

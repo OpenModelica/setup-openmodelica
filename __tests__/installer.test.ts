@@ -175,16 +175,6 @@ function linuxTests(): void {
     },
     10 * 60000
   )
-
-  test(
-    'Install omc-diff',
-    async () => {
-      await installer.installOmcDiff(true)
-      const fileExists = fs.existsSync('/usr/bin/omc-diff')
-      expect(fileExists).toBe(true)
-    },
-    10 * 60000
-  )
 }
 
 /**
@@ -217,29 +207,71 @@ function windowsTests(): void {
  * Test for Windows and Linux.
  */
 function commonTests(): void {
-  test('Portable archive URLs', () => {
+  test('Portable archives in the channel index', () => {
     expect(archive.hasArchive('nightly')).toBe(true)
     expect(archive.hasArchive('release')).toBe(false)
     expect(archive.hasArchive('1.27.1')).toBe(false)
 
-    expect(archive.archiveUrl('nightly', 'linux', 'x64')).toEqual(
-      'https://build.openmodelica.org/omc/builds/linux/latest/OpenModelica-CLI-latest-x86_64-linux.tar.gz'
-    )
-    expect(archive.archiveUrl('nightly', 'linux', 'arm64')).toEqual(
-      'https://build.openmodelica.org/omc/builds/linux/latest/OpenModelica-CLI-latest-aarch64-linux.tar.gz'
-    )
-    expect(archive.archiveUrl('nightly', 'win32', 'x64')).toEqual(
-      'https://build.openmodelica.org/omc/builds/windows/latest/OpenModelica-CLI-latest-x86_64-windows.zip'
-    )
-    expect(archive.archiveUrl('nightly', 'darwin', 'arm64')).toEqual(
-      'https://build.openmodelica.org/mac/binaries/latest/OpenModelica-CLI-latest-macos-universal.tar.gz'
-    )
-    expect(() => archive.archiveUrl('nightly', 'win32', 'ia32')).toThrow(
-      'No portable archive of OpenModelica nightly for win32 ia32.'
-    )
-    expect(() => archive.archiveUrl('1.27.1', 'linux', 'x64')).toThrow(
+    expect(archive.platformKeys('linux', 'x64')).toEqual([
+      'x86_64-linux-cli',
+      'x86_64-linux'
+    ])
+    expect(archive.platformKeys('linux', 'arm64')).toEqual([
+      'aarch64-linux-cli',
+      'aarch64-linux'
+    ])
+    expect(archive.platformKeys('win32', 'x64')).toEqual([
+      'x86_64-windows-cli',
+      'x86_64-windows'
+    ])
+    expect(archive.platformKeys('darwin', 'arm64')).toEqual([
+      'macos-universal-cli',
+      'macos-universal'
+    ])
+    expect(archive.platformKeys('win32', 'ia32')).toEqual([])
+
+    const build = (name: string): archive.Build => ({
+      manifest: `${name}.zip.manifest.json`,
+      sha256: '0'.repeat(64),
+      version: 'v2.0.0-dev-1-gabc'
+    })
+    const index = {
+      format: 2,
+      channels: {
+        latest: {
+          'x86_64-linux-cli': build('linux-cli'),
+          'x86_64-linux': build('linux'),
+          'x86_64-windows': build('windows')
+        }
+      }
+    }
+    expect(
+      archive.findBuild(index, 'nightly', 'linux', 'x64').manifest
+    ).toEqual('linux-cli.zip.manifest.json')
+    expect(
+      archive.findBuild(index, 'nightly', 'win32', 'x64').manifest
+    ).toEqual('windows.zip.manifest.json')
+    expect(() =>
+      archive.findBuild(index, 'nightly', 'darwin', 'arm64')
+    ).toThrow('No portable archive of OpenModelica nightly for darwin arm64.')
+    expect(() => archive.findBuild(index, '1.27.1', 'linux', 'x64')).toThrow(
       'No portable archive for OpenModelica 1.27.1.'
     )
+    expect(() =>
+      archive.findBuild({...index, format: 3}, 'nightly', 'linux', 'x64')
+    ).toThrow('The OpenModelica channel index has format 3, expected 2.')
+
+    expect(
+      archive.joinUrl(archive.indexUrl, 'linux/openmodelicaup/latest/a.json')
+    ).toEqual(
+      'https://build.openmodelica.org/omc/builds/linux/openmodelicaup/latest/a.json'
+    )
+    expect(
+      archive.joinUrl(
+        'https://build.openmodelica.org/omc/builds/linux/a.json',
+        'a.zip'
+      )
+    ).toEqual('https://build.openmodelica.org/omc/builds/linux/a.zip')
   })
 
   test(

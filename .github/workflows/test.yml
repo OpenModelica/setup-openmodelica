@@ -56,7 +56,6 @@ jobs:
           libraries: |
             'Modelica 4.1.0'
             'Modelica 3.2.3+maint.om'
-          omc-diff: true
       - run: echo $OPENMODELICAHOME
 
   test-archive: # portable archives, including macOS and the Windows MSVC build
@@ -78,7 +77,6 @@ jobs:
             'omsimulator'
           libraries: |
             'Modelica 4.1.0'
-          omc-diff: true
 
       - name: Show installation
         shell: bash
