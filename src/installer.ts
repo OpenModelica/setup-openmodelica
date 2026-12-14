@@ -377,37 +377,61 @@ ${installPackages.join('\n')}`
 }
 
 /**
- * Install OpenModelica omc-diff program.
- *
- * @param useSudo       true if root rights are required.
+ * Python packages that OMSimulator needs. Since 2.0, bin/OMSimulator runs the
+ * OMSimulator Python package with the python3 (python on Windows) on PATH.
  */
-export async function installOmcDiff(useSudo: boolean): Promise<void> {
-  switch (osPlat) {
-    case 'linux':
-      break
-    case 'win32':
-      core.info(`Windows version of OpenModelica already installs omc-diff.`)
-      return
-    default:
-      throw new Error(
-        `omc-diff not available for platform ${osPlat}. Open a feature request on https://github.com/OpenModelica/omc-diff.`
+const omsimulatorPythonPackages = ['lxml', 'numpy', 'scipy']
+
+/**
+ * @param home  OPENMODELICAHOME of a portable archive, if any.
+ * @returns True if OMSimulator is the Python package of OpenModelica 1.28 and
+ *          newer, false for the older native OMSimulator executable.
+ */
+export function omsimulatorIsPython(home?: string): boolean {
+  const libDirs = [home ? path.join(home, 'lib') : '', '/usr/lib']
+  for (const libDir of libDirs) {
+    if (!libDir || !fs.existsSync(libDir)) continue
+    for (const triple of fs.readdirSync(libDir)) {
+      const init = path.join(
+        libDir,
+        triple,
+        'omc',
+        'OMSimulator',
+        '__init__.py'
       )
+      if (fs.existsSync(init)) return true
+    }
   }
+  return false
+}
 
-  const sudo: string = useSudo ? 'sudo' : ''
+/**
+ * Install the Python packages for OMSimulator into a separate directory and
+ * add it to PYTHONPATH. The Python environment of the runner stays unchanged.
+ */
+export async function installOMSimulatorDeps(): Promise<void> {
+  const python = os.platform() === 'win32' ? 'python' : 'python3'
+  const toolCache = process.env['RUNNER_TOOL_CACHE'] || os.tmpdir()
+  const target = path.join(toolCache, 'OpenModelica', 'python-packages')
 
-  // Download executable from https://github.com/AnHeuermann/omc-diff/
-  const url =
-    'https://github.com/AnHeuermann/omc-diff/releases/download/v0.1/linux-64.tar.gz'
-  const file = url.split('/').pop()
-  if (file === undefined) {
-    throw new Error(`Something wrong with the url`)
-  }
-  await exec.exec(`wget ${url}`)
+  core.info(
+    `Installing ${omsimulatorPythonPackages.join(', ')} for OMSimulator to ${target}`
+  )
+  await exec.exec(python, [
+    '-m',
+    'pip',
+    'install',
+    '--quiet',
+    '--disable-pip-version-check',
+    '--upgrade',
+    '--target',
+    target,
+    ...omsimulatorPythonPackages
+  ])
 
-  // Extract .tar.gz
-  await exec.exec(`${sudo} tar -xvf ${file} -C /usr/bin/`)
-
-  // Clean up
-  fs.rmSync(file)
+  const pythonPath = process.env['PYTHONPATH']
+  core.exportVariable(
+    'PYTHONPATH',
+    pythonPath ? `${target}${path.delimiter}${pythonPath}` : target
+  )
 }

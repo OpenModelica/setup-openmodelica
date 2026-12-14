@@ -6,7 +6,9 @@ inputs:
   version:
     description: 'The OpenModelica version to use.
       Example: "1.19.0" for version 1.19.0
-      or "" for latest release version'
+      or "" for latest release version.
+      "nightly" is installed from a portable archive on Linux, macOS and
+      Windows.'
     required: false
     default: 'release'
   architecture:
@@ -24,10 +26,15 @@ inputs:
       One library per line, separate version number with a space <library> <version>
       Example: "Modelica 4.0.0"'
     required: false
-  omc-diff:
-    description: 'Install OpenModelica omc-diff tool.'
+  cache:
+    description: 'Cache the portable OpenModelica archive with the GitHub
+      Actions cache. Only used for versions installed from an archive.'
     required: false
-    default: false
+    default: true
+
+outputs:
+  cache-hit:
+    description: 'True if OpenModelica was restored from the cache.'
 
 runs:
   using: 'node24'
